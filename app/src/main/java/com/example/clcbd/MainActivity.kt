@@ -127,12 +127,27 @@ fun ClcBdScreen(historyStore: HistoryStore) {
     }
 
     val banglaFont = remember {
-        val resId = context.resources.getIdentifier("tiro_bangla", "font", context.packageName)
-            .takeIf { it != 0 }
-            ?: context.resources.getIdentifier("bornomala_bold", "font", context.packageName)
-        if (resId != 0) FontFamily(Font(resId, FontWeight.Bold)) else FontFamily.SansSerif
+        val candidates = listOf(
+            "hind_siliguri_semibold",
+            "noto_sans_bengali_semibold",
+            "tiro_bangla",
+            "bornomala_bold"
+        )
+        val foundId = candidates.firstNotNullOfOrNull { name ->
+            context.resources.getIdentifier(name, "font", context.packageName).takeIf { it != 0 }
+        } ?: 0
+        if (foundId != 0) FontFamily(Font(foundId, FontWeight.SemiBold)) else FontFamily.SansSerif
     }
-    val activeFont = if (isBangla) banglaFont else FontFamily.SansSerif
+
+    val englishFont = remember {
+        val candidates = listOf("inter_semibold", "poppins_semibold", "roboto_medium")
+        val foundId = candidates.firstNotNullOfOrNull { name ->
+            context.resources.getIdentifier(name, "font", context.packageName).takeIf { it != 0 }
+        } ?: 0
+        if (foundId != 0) FontFamily(Font(foundId, FontWeight.SemiBold)) else FontFamily.SansSerif
+    }
+
+    val activeFont = if (isBangla) banglaFont else englishFont
 
     fun fmt(text: String): String =
         if (isBangla) CalcEngine.toBanglaDigits(text) else CalcEngine.toEnglishDigits(text)

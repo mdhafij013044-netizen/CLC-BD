@@ -10,7 +10,6 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.os.Build
 import android.os.IBinder
 import android.view.Gravity
 import android.view.MotionEvent
@@ -40,15 +39,13 @@ class FloatingCalcService : Service() {
 
     private fun startForegroundNotification() {
         val channelId = "clc_bd_float_channel"
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                channelId,
-                "CLC-BD Floating Mode",
-                NotificationManager.IMPORTANCE_LOW
-            )
-            val manager = getSystemService(NotificationManager::class.java)
-            manager.createNotificationChannel(channel)
-        }
+        val channel = NotificationChannel(
+            channelId,
+            "CLC-BD Floating Mode",
+            NotificationManager.IMPORTANCE_LOW
+        )
+        val manager = getSystemService(NotificationManager::class.java)
+        manager.createNotificationChannel(channel)
 
         val openAppIntent = Intent(this, MainActivity::class.java)
         val pendingIntent = PendingIntent.getActivity(
@@ -95,15 +92,15 @@ class FloatingCalcService : Service() {
         fun fmt(s: String) = if (isBangla) CalcEngine.toBanglaDigits(s) else CalcEngine.toEnglishDigits(s)
 
         val cardBg = GradientDrawable().apply {
-            setColor(Color.parseColor("#141236"))
-            cornerRadius = 36f
-            setStroke(2, Color.parseColor("#3B358C"))
+            setColor(Color.parseColor("#1B144A"))
+            cornerRadius = 32f
+            setStroke(2, Color.parseColor("#5C52B8"))
         }
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = cardBg
-            setPadding(22, 18, 22, 18)
+            setPadding(18, 14, 18, 14)
         }
 
         val header = LinearLayout(this).apply {
@@ -126,10 +123,10 @@ class FloatingCalcService : Service() {
             textSize = 11f
             this.typeface = typeface
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#3329A8"))
+                setColor(Color.parseColor("#3F30A8"))
                 cornerRadius = 24f
             }
-            setPadding(16, 6, 16, 6)
+            setPadding(14, 5, 14, 5)
         }
 
         val closeBtn = TextView(this).apply {
@@ -137,7 +134,7 @@ class FloatingCalcService : Service() {
             setTextColor(Color.parseColor("#FCA5A5"))
             textSize = 15f
             this.typeface = typeface
-            setPadding(16, 4, 6, 4)
+            setPadding(14, 4, 4, 4)
             setOnClickListener { stopSelf() }
         }
 
@@ -148,15 +145,16 @@ class FloatingCalcService : Service() {
         val displayBox = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#1A1A2E"))
-                cornerRadius = 24f
+                setColor(Color.parseColor("#12122B"))
+                cornerRadius = 20f
+                setStroke(1, Color.parseColor("#38FFFFFF"))
             }
-            setPadding(16, 10, 16, 10)
+            setPadding(14, 10, 14, 10)
             val lp = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             )
-            lp.bottomMargin = 10
+            lp.bottomMargin = 8
             layoutParams = lp
         }
 
@@ -170,7 +168,7 @@ class FloatingCalcService : Service() {
 
         val liveTv = TextView(this).apply {
             text = ""
-            setTextColor(Color.parseColor("#A5B4FC"))
+            setTextColor(Color.parseColor("#C4B5FD"))
             textSize = 14f
             this.typeface = typeface
             gravity = Gravity.END
@@ -199,28 +197,23 @@ class FloatingCalcService : Service() {
                 btn.text = if (isDigit) fmt(key) else key
                 btn.typeface = typeface
                 btn.textSize = (14f * scaleFactor).coerceIn(11f, 22f)
-                btn.setTextColor(
-                    when (key) {
-                        "=" -> Color.WHITE
-                        "AC" -> Color.parseColor("#FECACA")
-                        else -> Color.WHITE
-                    }
-                )
+                btn.setTextColor(Color.WHITE)
                 btn.background = GradientDrawable().apply {
-                    cornerRadius = 22f * scaleFactor
+                    cornerRadius = 18f * scaleFactor
+                    setStroke(1, Color.parseColor("#38FFFFFF"))
                     setColor(
                         when (key) {
-                            "=" -> Color.parseColor("#7C3AED")
-                            "AC" -> Color.parseColor("#991B1B")
-                            "+/-", "%", "÷", "×", "−", "+" -> Color.parseColor("#312E81")
-                            else -> Color.parseColor("#2A2678")
+                            "=" -> Color.parseColor("#7B2EFF")
+                            "AC" -> Color.parseColor("#7A1616")
+                            "⌫", "%", "÷", "×", "−", "+" -> Color.parseColor("#3F30A8")
+                            else -> Color.parseColor("#2B2675")
                         }
                     )
                 }
                 val lp = GridLayout.LayoutParams().apply {
-                    width = (128 * scaleFactor).toInt().coerceIn(88, 220)
-                    height = (96 * scaleFactor).toInt().coerceIn(68, 170)
-                    val m = (5 * scaleFactor).toInt().coerceIn(3, 12)
+                    width = (126 * scaleFactor).toInt().coerceIn(88, 220)
+                    height = (94 * scaleFactor).toInt().coerceIn(68, 170)
+                    val m = (3 * scaleFactor).toInt().coerceIn(2, 8)
                     setMargins(m, m, m, m)
                 }
                 btn.layoutParams = lp
@@ -247,7 +240,6 @@ class FloatingCalcService : Service() {
                         "AC" -> expression = ""
                         "⌫" -> if (expression.isNotEmpty()) expression = expression.dropLast(1)
                         "00" -> expression += "00"
-                        "+/-" -> expression = CalcEngine.toggleSign(expression)
                         "=" -> {
                             val res = CalcEngine.evaluateLive(expression)
                             if (res != null) {
@@ -267,19 +259,20 @@ class FloatingCalcService : Service() {
         val footer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
-            setPadding(4, 8, 2, 0)
+            setPadding(4, 6, 2, 0)
         }
 
         val resizeHandle = TextView(this).apply {
             text = "⤢ রিসাইজ"
-            setTextColor(Color.parseColor("#C4B5FD"))
+            setTextColor(Color.parseColor("#DDD6FE"))
             textSize = 12f
             this.typeface = typeface
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#242066"))
+                setColor(Color.parseColor("#2B2675"))
                 cornerRadius = 18f
+                setStroke(1, Color.parseColor("#38FFFFFF"))
             }
-            setPadding(16, 8, 16, 8)
+            setPadding(14, 6, 14, 6)
         }
         footer.addView(resizeHandle)
 
@@ -288,23 +281,16 @@ class FloatingCalcService : Service() {
         root.addView(grid)
         root.addView(footer)
 
-        val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-        } else {
-            @Suppress("DEPRECATION")
-            WindowManager.LayoutParams.TYPE_PHONE
-        }
-
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
-            type,
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = 60
-            y = 180
+            x = 50
+            y = 160
         }
 
         var initialX = 0

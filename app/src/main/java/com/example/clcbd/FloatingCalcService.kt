@@ -71,7 +71,7 @@ class FloatingCalcService : Service() {
 
     private fun loadAppTypeface(isBangla: Boolean): Typeface {
         val candidates = if (isBangla) {
-            listOf("hind_siliguri_semibold", "noto_sans_bengali_semibold", "tiro_bangla", "bornomala_bold")
+            listOf("tiro_bangla", "bornomala_bold")
         } else {
             listOf("inter_semibold", "poppins_semibold", "roboto_medium")
         }

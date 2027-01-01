@@ -1,92 +1,190 @@
 package com.example.clcbd
 
+import kotlin.math.abs
+import kotlin.math.round
+
 object CalcEngine {
-    private val bnDigits = charArrayOf('০', '১', '২', '৩', '৪', '৫', '৬', '৭', '৮', '৯')
+
+    private val banglaMap = mapOf(
+        '0' to '০', '1' to '১', '2' to '২', '3' to '৩', '4' to '৪',
+        '5' to '৫', '6' to '৬', '7' to '৭', '8' to '৮', '9' to '৯'
+    )
+
+    private val englishMap = banglaMap.entries.associate { (k, v) -> v to k }
 
     fun toBanglaDigits(input: String): String =
-        input.map { ch -> if (ch in '0'..'9') bnDigits[ch - '0'] else ch }.joinToString("")
+        input.map { banglaMap[it] ?: it }.joinToString("")
 
     fun toEnglishDigits(input: String): String =
-        input.map { ch ->
-            val idx = bnDigits.indexOf(ch)
-            if (idx >= 0) ('0' + idx) else ch
-        }.joinToString("")
+        input.map { englishMap[it] ?: it }.joinToString("")
+
+    fun toggleSign(expression: String): String {
+        val norm = normalize(expression)
+        if (norm.isEmpty()) return "-"
+
+        var i = norm.length - 1
+        while (i >= 0 && (norm[i].isDigit() || norm[i] == '.' || norm[i] == '%')) {
+            i--
+        }
+        val tailStart = i + 1
+        if (tailStart >= norm.length) {
+            return if (norm.endsWith("-")) norm.dropLast(1) else "$norm-"
+        }
+
+        val prefix = norm.substring(0, tailStart)
+        val tail = norm.substring(tailStart)
+
+        return if (prefix.endsWith("-") && (prefix.length == 1 || prefix[prefix.length - 2] in "+-*/(")) {
+            prefix.dropLast(1) + tail
+        } else {
+            "$prefix-$tail"
+        }
+    }
 
     fun evaluateLive(expression: String): String? {
-        val clean = toEnglishDigits(expression)
-            .replace('×', '*')
-            .replace('÷', '/')
-            .replace('−', '-')
-            .trim()
+        val norm = normalize(expression)
+        if (norm.isEmpty()) return null
+        if (norm.last() in "+-*/(") return null
 
-        if (clean.isEmpty() || clean.last() in "+-*/.") return null
         return try {
-            val value = evalSimple(clean)
-            if (!value.isFinite()) return null
-            if (value % 1.0 == 0.0) value.toLong().toString() else value.toString()
+            val openCount = norm.count { it == '(' }
+            val closeCount = norm.count { it == ')' }
+            if (closeCount > openCount) return null
+            val balanced = norm + ")".repeat(openCount - closeCount)
+            val resolvedPercent = resolvePercentages(balanced) ?: return null
+            val value = evalExpression(resolvedPercent) ?: return null
+            if (value.isNaN() || value.isInfinite()) null else formatNumber(value)
         } catch (_: Exception) {
             null
         }
     }
 
-    private fun evalSimple(expr: String): Double {
-        val tokens = mutableListOf<String>()
-        var i = 0
-        while (i < expr.length) {
-            val c = expr[i]
-            when {
-                c.isWhitespace() -> i++
-                c.isDigit() || c == '.' -> {
-                    val start = i
-                    while (i < expr.length && (expr[i].isDigit() || expr[i] == '.')) i++
-                    tokens.add(expr.substring(start, i))
-                }
-                c in "+-*/()" -> {
-                    tokens.add(c.toString())
-                    i++
-                }
-                else -> throw IllegalArgumentException("Invalid char")
-            }
-        }
-        val output = mutableListOf<String>()
-        val ops = ArrayDeque<String>()
-        fun prec(op: String) = when (op) { "+", "-" -> 1; "*", "/" -> 2; else -> 0 }
+    private fun normalize(input: String): String =
+        toEnglishDigits(input)
+            .replace("×", "*")
+            .replace("÷", "/")
+            .replace("−", "-")
+            .replace("–", "-")
+            .replace(" ", "")
 
-        for (t in tokens) {
-            when {
-                t.toDoubleOrNull() != null -> output.add(t)
-                t == "(" -> ops.addLast(t)
-                t == ")" -> {
-                    while (ops.isNotEmpty() && ops.last() != "(") output.add(ops.removeLast())
-                    if (ops.isNotEmpty()) ops.removeLast()
-                }
-                t in listOf("+", "-", "*", "/") -> {
-                    while (ops.isNotEmpty() && ops.last() != "(" && prec(ops.last()) >= prec(t)) {
-                        output.add(ops.removeLast())
+    private fun resolvePercentages(expr: String): String? {
+        val regex = Regex("""(-?\d+(?:\.\d+)?)%""")
+        var current = expr
+        var guard = 0
+        while (regex.containsMatchIn(current) && guard < 30) {
+            guard++
+            current = regex.replace(current) { match ->
+                val pct = match.groupValues[1].toDoubleOrNull() ?: return@replace match.value
+                val startIdx = match.range.first
+                val prevOpIdx = if (startIdx > 0) startIdx - 1 else -1
+
+                val value = if (prevOpIdx > 0 && (current[prevOpIdx] == '+' || current[prevOpIdx] == '-')) {
+                    val leftPart = current.substring(0, prevOpIdx)
+                    val base = try {
+                        evalExpression(balanceParens(leftPart)) ?: 0.0
+                    } catch (_: Exception) {
+                        0.0
                     }
-                    ops.addLast(t)
+                    abs(base) * (pct / 100.0)
+                } else {
+                    pct / 100.0
                 }
+                formatNumber(value)
             }
         }
-        while (ops.isNotEmpty()) output.add(ops.removeLast())
+        return if (current.contains('%')) null else current
+    }
 
-        val stack = ArrayDeque<Double>()
-        for (t in output) {
-            val num = t.toDoubleOrNull()
-            if (num != null) stack.addLast(num)
-            else {
-                val b = stack.removeLast()
-                val a = if (stack.isNotEmpty()) stack.removeLast() else 0.0
-                val res = when (t) {
-                    "+" -> a + b
-                    "-" -> a - b
-                    "*" -> a * b
-                    "/" -> if (b == 0.0) Double.NaN else a / b
-                    else -> 0.0
-                }
-                stack.addLast(res)
-            }
+    private fun balanceParens(expr: String): String {
+        val open = expr.count { it == '(' }
+        val close = expr.count { it == ')' }
+        return if (open > close) expr + ")".repeat(open - close) else expr
+    }
+
+    private fun evalExpression(expr: String): Double? {
+        var pos = 0
+        val n = expr.length
+
+        fun skipWs() {
+            while (pos < n && expr[pos].isWhitespace()) pos++
         }
-        return stack.last()
+
+        fun parseExpr(): Double? {
+            var left = parseTerm() ?: return null
+            while (true) {
+                skipWs()
+                if (pos >= n) break
+                val op = expr[pos]
+                if (op == '+' || op == '-') {
+                    pos++
+                    val right = parseTerm() ?: return null
+                    left = if (op == '+') left + right else left - right
+                } else {
+                    break
+                }
+            }
+            return left
+        }
+
+        fun parseTerm(): Double? {
+            var left = parseFactor() ?: return null
+            while (true) {
+                skipWs()
+                if (pos >= n) break
+                val op = expr[pos]
+                if (op == '*' || op == '/') {
+                    pos++
+                    val right = parseFactor() ?: return null
+                    if (op == '/') {
+                        if (right == 0.0) return null
+                        left /= right
+                    } else {
+                        left *= right
+                    }
+                } else {
+                    break
+                }
+            }
+            return left
+        }
+
+        fun parseFactor(): Double? {
+            skipWs()
+            if (pos >= n) return null
+            if (expr[pos] == '+') {
+                pos++
+                return parseFactor()
+            }
+            if (expr[pos] == '-') {
+                pos++
+                val v = parseFactor() ?: return null
+                return -v
+            }
+            if (expr[pos] == '(') {
+                pos++
+                val inside = parseExpr() ?: return null
+                skipWs()
+                if (pos < n && expr[pos] == ')') pos++
+                return inside
+            }
+            val start = pos
+            while (pos < n && (expr[pos].isDigit() || expr[pos] == '.')) pos++
+            if (start == pos) return null
+            return expr.substring(start, pos).toDoubleOrNull()
+        }
+
+        val result = parseExpr() ?: return null
+        skipWs()
+        return if (pos == n) result else null
+    }
+
+    private fun formatNumber(value: Double): String {
+        val rounded = round(value * 1e9) / 1e9
+        val longVal = rounded.toLong()
+        return if (rounded == longVal.toDouble()) {
+            longVal.toString()
+        } else {
+            rounded.toString().trimEnd('0').trimEnd('.')
+        }
     }
 }

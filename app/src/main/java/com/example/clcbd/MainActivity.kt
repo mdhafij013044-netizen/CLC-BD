@@ -29,9 +29,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.PictureInPictureAlt
-import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -50,7 +50,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -141,7 +140,6 @@ fun ClcBdScreen(historyStore: HistoryStore) {
     val liveResult = CalcEngine.evaluateLive(expression)
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Full-screen Gallery Background
         if (bgBitmap != null) {
             Image(
                 bitmap = bgBitmap,
@@ -151,7 +149,6 @@ fun ClcBdScreen(historyStore: HistoryStore) {
             )
         }
 
-        // Dark Overlay for high readability
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -163,7 +160,6 @@ fun ClcBdScreen(historyStore: HistoryStore) {
                 .fillMaxSize()
                 .padding(horizontal = 16.dp, vertical = 12.dp)
         ) {
-            // Top Settings Gear Only (matching reference layout)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End,
@@ -171,7 +167,7 @@ fun ClcBdScreen(historyStore: HistoryStore) {
             ) {
                 IconButton(onClick = { showSettings = true }) {
                     Icon(
-                        imageVector = Icons.Outlined.Settings,
+                        imageVector = Icons.Rounded.Settings,
                         contentDescription = "Settings",
                         tint = Color(0xFFE5E7EB),
                         modifier = Modifier.size(26.dp)
@@ -255,7 +251,6 @@ fun ClcBdScreen(historyStore: HistoryStore) {
                     }
                 }
             } else {
-                // Display Area (pushed slightly up so keypad sits low)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -284,48 +279,82 @@ fun ClcBdScreen(historyStore: HistoryStore) {
                     )
                 }
 
-                // Utility Icons Row above Keypad (History, Mini Mode, Language pill)
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                        .padding(horizontal = 4.dp, vertical = 10.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                        IconButton(onClick = {
-                            history = historyStore.getAll()
-                            showHistory = true
-                        }) {
-                            Icon(
-                                imageVector = Icons.Outlined.History,
-                                contentDescription = "History",
-                                tint = Color(0xFFD1D5DB),
-                                modifier = Modifier.size(24.dp)
-                            )
-                        }
-                        IconButton(onClick = {
-                            if (!Settings.canDrawOverlays(context)) {
-                                val intent = Intent(
-                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                    Uri.parse("package:${context.packageName}")
-                                )
-                                context.startActivity(intent)
-                            } else {
-                                val svcIntent = Intent(context, FloatingCalcService::class.java)
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                    context.startForegroundService(svcIntent)
-                                } else {
-                                    context.startService(svcIntent)
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .background(Color(0xFF1F242D).copy(alpha = 0.85f), RoundedCornerShape(999.dp))
+                                .clickable {
+                                    history = historyStore.getAll()
+                                    showHistory = true
                                 }
+                                .padding(horizontal = 14.dp, vertical = 7.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Refresh,
+                                    contentDescription = null,
+                                    tint = Color(0xFFD1D5DB),
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = if (isBangla) "হিস্ট্রি" else "History",
+                                    color = Color(0xFFE5E7EB),
+                                    fontFamily = activeFont,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
                             }
-                        }) {
-                            Icon(
-                                imageVector = Icons.Outlined.PictureInPictureAlt,
-                                contentDescription = "Mini Mode",
-                                tint = Color(0xFFD1D5DB),
-                                modifier = Modifier.size(24.dp)
-                            )
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .background(Color(0xFF1F242D).copy(alpha = 0.85f), RoundedCornerShape(999.dp))
+                                .clickable {
+                                    if (!Settings.canDrawOverlays(context)) {
+                                        val intent = Intent(
+                                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                            Uri.parse("package:${context.packageName}")
+                                        )
+                                        context.startActivity(intent)
+                                    } else {
+                                        val svcIntent = Intent(context, FloatingCalcService::class.java)
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                            context.startForegroundService(svcIntent)
+                                        } else {
+                                            context.startService(svcIntent)
+                                        }
+                                    }
+                                }
+                                .padding(horizontal = 14.dp, vertical = 7.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = null,
+                                    tint = Color(0xFF93C5FD),
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = if (isBangla) "মিনি" else "Mini",
+                                    color = Color(0xFF93C5FD),
+                                    fontFamily = activeFont,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
                         }
                     }
 
@@ -336,7 +365,7 @@ fun ClcBdScreen(historyStore: HistoryStore) {
                                 isBangla = !isBangla
                                 historyStore.setBangla(isBangla)
                             }
-                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                            .padding(horizontal = 14.dp, vertical = 7.dp)
                     ) {
                         Text(
                             text = if (isBangla) "EN" else "বাংলা",
@@ -348,17 +377,14 @@ fun ClcBdScreen(historyStore: HistoryStore) {
                     }
                 }
 
-                // Divider above keypad
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(1.dp)
                         .background(Color.White.copy(alpha = 0.10f))
-                        .padding(bottom = 8.dp)
                 )
                 Spacer(modifier = Modifier.height(10.dp))
 
-                // 5x4 Keypad — bottom row strictly: % | 0 | . | =
                 val rows = listOf(
                     listOf("AC", "⌫", "+/-", "÷"),
                     listOf("7", "8", "9", "×"),

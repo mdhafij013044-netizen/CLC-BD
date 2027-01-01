@@ -126,13 +126,8 @@ fun ClcBdScreen(historyStore: HistoryStore) {
         }
     }
 
-    val banglaFont = remember {
-        val candidates = listOf(
-            "hind_siliguri_semibold",
-            "noto_sans_bengali_semibold",
-            "tiro_bangla",
-            "bornomala_bold"
-        )
+    val tiroBanglaFont = remember {
+        val candidates = listOf("tiro_bangla", "bornomala_bold")
         val foundId = candidates.firstNotNullOfOrNull { name ->
             context.resources.getIdentifier(name, "font", context.packageName).takeIf { it != 0 }
         } ?: 0
@@ -147,7 +142,7 @@ fun ClcBdScreen(historyStore: HistoryStore) {
         if (foundId != 0) FontFamily(Font(foundId, FontWeight.SemiBold)) else FontFamily.SansSerif
     }
 
-    val activeFont = if (isBangla) banglaFont else englishFont
+    val activeFont = if (isBangla) tiroBanglaFont else englishFont
 
     fun fmt(text: String): String =
         if (isBangla) CalcEngine.toBanglaDigits(text) else CalcEngine.toEnglishDigits(text)

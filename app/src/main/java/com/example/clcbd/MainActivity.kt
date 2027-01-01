@@ -1,12 +1,17 @@
 package com.example.clcbd
 
 import android.content.Intent
+import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,22 +23,38 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.PictureInPictureAlt
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
@@ -50,7 +71,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             Surface(
                 modifier = Modifier.fillMaxSize(),
-                color = Color(0xFF101216)
+                color = Color(0xFF0B0C0E)
             ) {
                 ClcBdScreen(historyStore = historyStore)
             }
@@ -58,14 +79,53 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ClcBdScreen(historyStore: HistoryStore) {
     val context = LocalContext.current
 
-    var isBangla by remember { mutableStateOf(true) }
+    var isBangla by remember { mutableStateOf(historyStore.isBangla()) }
     var showHistory by remember { mutableStateOf(false) }
+    var showSettings by remember { mutableStateOf(false) }
     var expression by remember { mutableStateOf("") }
     var history by remember { mutableStateOf(historyStore.getAll()) }
+    var bgUri by remember { mutableStateOf(historyStore.getBgPhotoUri()) }
+    var bgDim by remember { mutableFloatStateOf(historyStore.getBgDim()) }
+
+    val galleryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (_: SecurityException) {
+            }
+            val uriStr = uri.toString()
+            historyStore.setBgPhotoUri(uriStr)
+            bgUri = uriStr
+        }
+    }
+
+    val bgBitmap: ImageBitmap? = remember(bgUri) {
+        val raw = bgUri ?: return@remember null
+        try {
+            val uri = Uri.parse(raw)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val src = ImageDecoder.createSource(context.contentResolver, uri)
+                ImageDecoder.decodeBitmap(src).asImageBitmap()
+            } else {
+                @Suppress("DEPRECATION")
+                context.contentResolver.openInputStream(uri)?.use { stream ->
+                    BitmapFactory.decodeStream(stream)?.asImageBitmap()
+                }
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     val banglaFont = remember {
         val resId = context.resources.getIdentifier("tiro_bangla", "font", context.packageName)
@@ -80,220 +140,112 @@ fun ClcBdScreen(historyStore: HistoryStore) {
 
     val liveResult = CalcEngine.evaluateLive(expression)
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(16.dp)
-    ) {
-        // Top Bar: App Name, Language Toggle, History, Mini Mode
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "CLC-BD",
-                color = Color.White,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold
+    Box(modifier = Modifier.fillMaxSize()) {
+        // Full-screen Gallery Background
+        if (bgBitmap != null) {
+            Image(
+                bitmap = bgBitmap,
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Crop
             )
-
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                SmallActionChip(
-                    label = if (isBangla) "EN" else "বাংলা",
-                    fontFamily = activeFont,
-                    onClick = { isBangla = !isBangla }
-                )
-                SmallActionChip(
-                    label = if (isBangla) "হিস্ট্রি" else "History",
-                    fontFamily = activeFont,
-                    onClick = {
-                        history = historyStore.getAll()
-                        showHistory = !showHistory
-                    }
-                )
-                SmallActionChip(
-                    label = if (isBangla) "মিনি" else "Mini",
-                    fontFamily = activeFont,
-                    onClick = {
-                        if (!Settings.canDrawOverlays(context)) {
-                            val intent = Intent(
-                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                Uri.parse("package:${context.packageName}")
-                            )
-                            context.startActivity(intent)
-                        } else {
-                            val svcIntent = Intent(context, FloatingCalcService::class.java)
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                                context.startForegroundService(svcIntent)
-                            } else {
-                                context.startService(svcIntent)
-                            }
-                        }
-                    }
-                )
-            }
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        // Dark Overlay for high readability
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = if (bgBitmap != null) bgDim else 0.96f))
+        )
 
-        if (showHistory) {
-            // History Panel
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            // Top Settings Gear Only (matching reference layout)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.End,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = if (isBangla) "হিসাবের হিস্ট্রি" else "Calculation History",
-                    color = Color(0xFF93C5FD),
-                    fontFamily = activeFont,
-                    fontSize = 16.sp
-                )
-                Text(
-                    text = if (isBangla) "মুছুন" else "Clear",
-                    color = Color(0xFFF87171),
-                    fontFamily = activeFont,
-                    modifier = Modifier.clickable {
-                        historyStore.clear()
-                        history = emptyList()
-                    }
-                )
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-            LazyColumn(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .background(Color(0xFF1A1E26), RoundedCornerShape(16.dp))
-                    .padding(12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                if (history.isEmpty()) {
-                    item {
-                        Text(
-                            text = if (isBangla) "কোনো হিসাব সংরক্ষিত নেই" else "No saved history yet",
-                            color = Color(0xFF9CA3AF),
-                            fontFamily = activeFont
-                        )
-                    }
-                } else {
-                    items(history) { item ->
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    expression = item.result
-                                    showHistory = false
-                                }
-                                .background(Color(0xFF242A36), RoundedCornerShape(12.dp))
-                                .padding(10.dp)
-                        ) {
-                            Text(
-                                text = fmt(item.expression),
-                                color = Color(0xFFD1D5DB),
-                                fontFamily = activeFont,
-                                fontSize = 14.sp
-                            )
-                            Text(
-                                text = "= ${fmt(item.result)}",
-                                color = Color(0xFF4ADE80),
-                                fontFamily = activeFont,
-                                fontSize = 18.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
+                IconButton(onClick = { showSettings = true }) {
+                    Icon(
+                        imageVector = Icons.Outlined.Settings,
+                        contentDescription = "Settings",
+                        tint = Color(0xFFE5E7EB),
+                        modifier = Modifier.size(26.dp)
+                    )
                 }
             }
-        } else {
-            // Display Box with Live Preview
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(0.38f)
-                    .background(Color(0xFF1A1E26), RoundedCornerShape(20.dp))
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.Bottom,
-                horizontalAlignment = Alignment.End
-            ) {
-                Text(
-                    text = if (expression.isEmpty()) fmt("0") else fmt(expression),
-                    color = Color.White,
-                    fontFamily = activeFont,
-                    fontSize = 36.sp,
-                    textAlign = TextAlign.End,
-                    maxLines = 2
-                )
-                Spacer(modifier = Modifier.height(6.dp))
-                Text(
-                    text = if (liveResult != null) "= ${fmt(liveResult)}" else "",
-                    color = Color(0xFF7DD3FC),
-                    fontFamily = activeFont,
-                    fontSize = 22.sp,
-                    textAlign = TextAlign.End
-                )
-            }
 
-            Spacer(modifier = Modifier.height(14.dp))
-
-            // Keypad
-            val rows = listOf(
-                listOf("C", "⌫", "÷", "×"),
-                listOf("7", "8", "9", "−"),
-                listOf("4", "5", "6", "+"),
-                listOf("1", "2", "3", "="),
-                listOf("0", ".", "(", ")")
-            )
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(0.62f),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                rows.forEach { row ->
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        row.forEach { key ->
-                            val bg = when (key) {
-                                "C", "⌫" -> Color(0xFFB91C1C)
-                                "=" -> Color(0xFF16A34A)
-                                "+", "−", "×", "÷" -> Color(0xFFD97706)
-                                else -> Color(0xFF282E3B)
+            if (showHistory) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = if (isBangla) "হিসাবের হিস্ট্রি" else "History",
+                        color = Color(0xFF93C5FD),
+                        fontFamily = activeFont,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(
+                            text = if (isBangla) "মুছুন" else "Clear",
+                            color = Color(0xFFF87171),
+                            fontFamily = activeFont,
+                            modifier = Modifier.clickable {
+                                historyStore.clear()
+                                history = emptyList()
                             }
-                            Button(
-                                onClick = {
-                                    when (key) {
-                                        "C" -> expression = ""
-                                        "⌫" -> if (expression.isNotEmpty()) expression = expression.dropLast(1)
-                                        "=" -> {
-                                            val res = CalcEngine.evaluateLive(expression)
-                                            if (res != null) {
-                                                historyStore.add(expression, res)
-                                                history = historyStore.getAll()
-                                                expression = res
-                                            }
-                                        }
-                                        else -> expression += key
-                                    }
-                                },
+                        )
+                        Text(
+                            text = if (isBangla) "বন্ধ" else "Close",
+                            color = Color.White,
+                            fontFamily = activeFont,
+                            modifier = Modifier.clickable { showHistory = false }
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                LazyColumn(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (history.isEmpty()) {
+                        item {
+                            Text(
+                                text = if (isBangla) "কোনো হিসাব নেই" else "No history yet",
+                                color = Color(0xFF9CA3AF),
+                                fontFamily = activeFont
+                            )
+                        }
+                    } else {
+                        items(history) { item ->
+                            Column(
                                 modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxSize(),
-                                shape = RoundedCornerShape(16.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = bg)
+                                    .fillMaxWidth()
+                                    .background(Color(0xFF1A1D24).copy(alpha = 0.85f), RoundedCornerShape(18.dp))
+                                    .clickable {
+                                        expression = item.result
+                                        showHistory = false
+                                    }
+                                    .padding(14.dp)
                             ) {
-                                val label = if (key in listOf("0","1","2","3","4","5","6","7","8","9")) {
-                                    fmt(key)
-                                } else key
                                 Text(
-                                    text = label,
-                                    color = Color.White,
+                                    text = fmt(item.expression),
+                                    color = Color(0xFFD1D5DB),
+                                    fontFamily = activeFont,
+                                    fontSize = 16.sp
+                                )
+                                Text(
+                                    text = "= ${fmt(item.result)}",
+                                    color = Color(0xFF93C5FD),
                                     fontFamily = activeFont,
                                     fontSize = 22.sp,
                                     fontWeight = FontWeight.Bold
@@ -302,30 +254,275 @@ fun ClcBdScreen(historyStore: HistoryStore) {
                         }
                     }
                 }
+            } else {
+                // Display Area (pushed slightly up so keypad sits low)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .padding(horizontal = 6.dp),
+                    verticalArrangement = Arrangement.Bottom,
+                    horizontalAlignment = Alignment.End
+                ) {
+                    Text(
+                        text = if (expression.isEmpty()) fmt("0") else fmt(expression),
+                        color = Color.White,
+                        fontFamily = activeFont,
+                        fontSize = 48.sp,
+                        lineHeight = 56.sp,
+                        fontWeight = FontWeight.Medium,
+                        textAlign = TextAlign.End,
+                        maxLines = 2
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = if (liveResult != null) fmt(liveResult) else "",
+                        color = Color(0xFF9CA3AF),
+                        fontFamily = activeFont,
+                        fontSize = 28.sp,
+                        textAlign = TextAlign.End
+                    )
+                }
+
+                // Utility Icons Row above Keypad (History, Mini Mode, Language pill)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 8.dp, vertical = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                        IconButton(onClick = {
+                            history = historyStore.getAll()
+                            showHistory = true
+                        }) {
+                            Icon(
+                                imageVector = Icons.Outlined.History,
+                                contentDescription = "History",
+                                tint = Color(0xFFD1D5DB),
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                        IconButton(onClick = {
+                            if (!Settings.canDrawOverlays(context)) {
+                                val intent = Intent(
+                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    Uri.parse("package:${context.packageName}")
+                                )
+                                context.startActivity(intent)
+                            } else {
+                                val svcIntent = Intent(context, FloatingCalcService::class.java)
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                    context.startForegroundService(svcIntent)
+                                } else {
+                                    context.startService(svcIntent)
+                                }
+                            }
+                        }) {
+                            Icon(
+                                imageVector = Icons.Outlined.PictureInPictureAlt,
+                                contentDescription = "Mini Mode",
+                                tint = Color(0xFFD1D5DB),
+                                modifier = Modifier.size(24.dp)
+                            )
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .background(Color(0xFF1F242D).copy(alpha = 0.85f), RoundedCornerShape(999.dp))
+                            .clickable {
+                                isBangla = !isBangla
+                                historyStore.setBangla(isBangla)
+                            }
+                            .padding(horizontal = 14.dp, vertical = 6.dp)
+                    ) {
+                        Text(
+                            text = if (isBangla) "EN" else "বাংলা",
+                            color = Color(0xFF93C5FD),
+                            fontFamily = activeFont,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                // Divider above keypad
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(Color.White.copy(alpha = 0.10f))
+                        .padding(bottom = 8.dp)
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+
+                // 5x4 Keypad — bottom row strictly: % | 0 | . | =
+                val rows = listOf(
+                    listOf("AC", "⌫", "+/-", "÷"),
+                    listOf("7", "8", "9", "×"),
+                    listOf("4", "5", "6", "−"),
+                    listOf("1", "2", "3", "+"),
+                    listOf("%", "0", ".", "=")
+                )
+
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    rows.forEach { row ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            row.forEach { key ->
+                                val isEquals = key == "="
+                                val isAction = key in listOf("AC", "⌫", "+/-", "÷", "×", "−", "+", "%")
+                                val containerColor = when {
+                                    isEquals -> Color(0xFF8AB4F8).copy(alpha = 0.92f)
+                                    isAction -> Color(0xFF1F242D).copy(alpha = 0.82f)
+                                    else -> Color(0xFF15181E).copy(alpha = 0.78f)
+                                }
+                                val textColor = when {
+                                    isEquals -> Color(0xFF0B0C0E)
+                                    key == "AC" -> Color(0xFFF87171)
+                                    isAction -> Color(0xFF93C5FD)
+                                    else -> Color.White
+                                }
+
+                                Button(
+                                    onClick = {
+                                        when (key) {
+                                            "AC" -> expression = ""
+                                            "⌫" -> if (expression.isNotEmpty()) expression = expression.dropLast(1)
+                                            "+/-" -> expression = CalcEngine.toggleSign(expression)
+                                            "=" -> {
+                                                val res = CalcEngine.evaluateLive(expression)
+                                                if (res != null) {
+                                                    historyStore.add(expression, res)
+                                                    history = historyStore.getAll()
+                                                    expression = res
+                                                }
+                                            }
+                                            else -> expression += key
+                                        }
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .height(64.dp),
+                                    shape = CircleShape,
+                                    colors = ButtonDefaults.buttonColors(containerColor = containerColor)
+                                ) {
+                                    val label = if (key in listOf("0", "1", "2", "3", "4", "5", "6", "7", "8", "9")) {
+                                        fmt(key)
+                                    } else key
+                                    Text(
+                                        text = label,
+                                        color = textColor,
+                                        fontFamily = activeFont,
+                                        fontSize = if (isEquals || isAction) 24.sp else 28.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
-    }
-}
 
-@Composable
-private fun SmallActionChip(
-    label: String,
-    fontFamily: FontFamily,
-    onClick: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .background(Color(0xFF282E3B), RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            color = Color.White,
-            fontFamily = fontFamily,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.Medium
-        )
+        if (showSettings) {
+            ModalBottomSheet(
+                onDismissRequest = { showSettings = false },
+                containerColor = Color(0xFF161920)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Text(
+                        text = if (isBangla) "সেটিংস ও ব্যাকগ্রাউন্ড" else "Settings & Background",
+                        color = Color.White,
+                        fontFamily = activeFont,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (isBangla) "বাংলা ডিজিট ও ফন্ট" else "Bangla Digits & Font",
+                            color = Color(0xFFE5E7EB),
+                            fontFamily = activeFont
+                        )
+                        Switch(
+                            checked = isBangla,
+                            onCheckedChange = {
+                                isBangla = it
+                                historyStore.setBangla(it)
+                            }
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = { galleryLauncher.launch("image/*") },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text(
+                                text = if (isBangla) "গ্যালারি থেকে ছবি" else "Pick Photo",
+                                fontFamily = activeFont
+                            )
+                        }
+                        if (bgUri != null) {
+                            Button(
+                                onClick = {
+                                    historyStore.setBgPhotoUri(null)
+                                    bgUri = null
+                                },
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF7F1D1D))
+                            ) {
+                                Text(
+                                    text = if (isBangla) "ছবি মুছুন" else "Remove",
+                                    color = Color.White,
+                                    fontFamily = activeFont
+                                )
+                            }
+                        }
+                    }
+
+                    Column {
+                        Text(
+                            text = if (isBangla) "ব্যাকগ্রাউন্ড ডার্কনেস: ${(bgDim * 100).toInt()}%" else "Overlay Dim: ${(bgDim * 100).toInt()}%",
+                            color = Color(0xFFD1D5DB),
+                            fontFamily = activeFont,
+                            fontSize = 14.sp
+                        )
+                        Slider(
+                            value = bgDim,
+                            onValueChange = {
+                                bgDim = it
+                                historyStore.setBgDim(it)
+                            },
+                            valueRange = 0.25f..0.92f
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(16.dp))
+                }
+            }
+        }
     }
 }

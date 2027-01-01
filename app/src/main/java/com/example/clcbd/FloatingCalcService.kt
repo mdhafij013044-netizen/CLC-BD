@@ -8,6 +8,7 @@ import android.app.Service
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.IBinder
@@ -20,6 +21,7 @@ import android.widget.GridLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.core.app.NotificationCompat
+import androidx.core.content.res.ResourcesCompat
 
 class FloatingCalcService : Service() {
 
@@ -58,7 +60,7 @@ class FloatingCalcService : Service() {
 
         val notification: Notification = NotificationCompat.Builder(this, channelId)
             .setContentTitle("CLC-BD মিনি মোড চালু আছে")
-            .setContentText("অন্য অ্যাপের উপরে হিসাব করুন")
+            .setContentText("টেনে যেকোনো দিকে নিন, নিচের কোণায় ধরে ছোট-বড় করুন")
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentIntent(pendingIntent)
             .setOngoing(true)
@@ -67,58 +69,168 @@ class FloatingCalcService : Service() {
         startForeground(101, notification)
     }
 
+    private fun loadAppTypeface(isBangla: Boolean): Typeface {
+        val candidates = if (isBangla) {
+            listOf("hind_siliguri_semibold", "noto_sans_bengali_semibold", "tiro_bangla", "bornomala_bold")
+        } else {
+            listOf("inter_semibold", "poppins_semibold", "roboto_medium")
+        }
+        for (name in candidates) {
+            val id = resources.getIdentifier(name, "font", packageName)
+            if (id != 0) {
+                try {
+                    ResourcesCompat.getFont(this, id)?.let { return it }
+                } catch (_: Exception) {
+                }
+            }
+        }
+        return Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+    }
+
     private fun showFloatingCalculator() {
-        val isBangla = historyStore.isBangla()
+        var isBangla = historyStore.isBangla()
+        var typeface = loadAppTypeface(isBangla)
+        var scaleFactor = 1.0f
+
         fun fmt(s: String) = if (isBangla) CalcEngine.toBanglaDigits(s) else CalcEngine.toEnglishDigits(s)
 
         val cardBg = GradientDrawable().apply {
-            setColor(Color.parseColor("#14171D"))
-            cornerRadius = 40f
+            setColor(Color.parseColor("#141236"))
+            cornerRadius = 36f
+            setStroke(2, Color.parseColor("#3B358C"))
         }
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = cardBg
-            setPadding(24, 20, 24, 24)
+            setPadding(22, 18, 22, 18)
         }
 
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(4, 2, 4, 8)
         }
 
         val titleTv = TextView(this).apply {
-            text = "CLC-BD"
+            text = "CLC_BD"
             setTextColor(Color.WHITE)
             textSize = 14f
+            this.typeface = typeface
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+
+        val langBtn = TextView(this).apply {
+            text = if (isBangla) "বাং/EN" else "EN/বাং"
+            setTextColor(Color.WHITE)
+            textSize = 11f
+            this.typeface = typeface
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#3329A8"))
+                cornerRadius = 24f
+            }
+            setPadding(16, 6, 16, 6)
         }
 
         val closeBtn = TextView(this).apply {
             text = "✕"
-            setTextColor(Color.parseColor("#F87171"))
-            textSize = 16f
-            setPadding(16, 4, 8, 4)
+            setTextColor(Color.parseColor("#FCA5A5"))
+            textSize = 15f
+            this.typeface = typeface
+            setPadding(16, 4, 6, 4)
             setOnClickListener { stopSelf() }
         }
 
         header.addView(titleTv)
+        header.addView(langBtn)
         header.addView(closeBtn)
+
+        val displayBox = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#1A1A2E"))
+                cornerRadius = 24f
+            }
+            setPadding(16, 10, 16, 10)
+            val lp = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            lp.bottomMargin = 10
+            layoutParams = lp
+        }
 
         val exprTv = TextView(this).apply {
             text = fmt("0")
             setTextColor(Color.WHITE)
             textSize = 22f
+            this.typeface = typeface
             gravity = Gravity.END
-            setPadding(8, 12, 8, 4)
         }
 
         val liveTv = TextView(this).apply {
             text = ""
-            setTextColor(Color.parseColor("#93C5FD"))
-            textSize = 15f
+            setTextColor(Color.parseColor("#A5B4FC"))
+            textSize = 14f
+            this.typeface = typeface
             gravity = Gravity.END
-            setPadding(8, 0, 8, 12)
+        }
+
+        displayBox.addView(exprTv)
+        displayBox.addView(liveTv)
+
+        val grid = GridLayout(this).apply {
+            columnCount = 4
+        }
+
+        val keys = listOf(
+            "AC", "⌫", "%", "÷",
+            "7", "8", "9", "×",
+            "4", "5", "6", "−",
+            "1", "2", "3", "+",
+            "00", "0", ".", "="
+        )
+
+        val buttons = mutableListOf<Pair<String, Button>>()
+
+        fun applyKeyStyles() {
+            buttons.forEach { (key, btn) ->
+                val isDigit = key in listOf("00", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9")
+                btn.text = if (isDigit) fmt(key) else key
+                btn.typeface = typeface
+                btn.textSize = (14f * scaleFactor).coerceIn(11f, 22f)
+                btn.setTextColor(
+                    when (key) {
+                        "=" -> Color.WHITE
+                        "AC" -> Color.parseColor("#FECACA")
+                        else -> Color.WHITE
+                    }
+                )
+                btn.background = GradientDrawable().apply {
+                    cornerRadius = 22f * scaleFactor
+                    setColor(
+                        when (key) {
+                            "=" -> Color.parseColor("#7C3AED")
+                            "AC" -> Color.parseColor("#991B1B")
+                            "+/-", "%", "÷", "×", "−", "+" -> Color.parseColor("#312E81")
+                            else -> Color.parseColor("#2A2678")
+                        }
+                    )
+                }
+                val lp = GridLayout.LayoutParams().apply {
+                    width = (128 * scaleFactor).toInt().coerceIn(88, 220)
+                    height = (96 * scaleFactor).toInt().coerceIn(68, 170)
+                    val m = (5 * scaleFactor).toInt().coerceIn(3, 12)
+                    setMargins(m, m, m, m)
+                }
+                btn.layoutParams = lp
+            }
+            exprTv.textSize = (22f * scaleFactor).coerceIn(16f, 36f)
+            liveTv.textSize = (14f * scaleFactor).coerceIn(11f, 24f)
+            titleTv.typeface = typeface
+            langBtn.typeface = typeface
+            exprTv.typeface = typeface
+            liveTv.typeface = typeface
         }
 
         fun refreshDisplay() {
@@ -128,49 +240,13 @@ class FloatingCalcService : Service() {
             liveTv.text = if (live != null) "= ${fmt(live)}" else ""
         }
 
-        val grid = GridLayout(this).apply {
-            columnCount = 4
-        }
-
-        val keys = listOf(
-            "AC", "⌫", "+/-", "÷",
-            "7", "8", "9", "×",
-            "4", "5", "6", "−",
-            "1", "2", "3", "+",
-            "%", "0", ".", "="
-        )
-
         keys.forEach { key ->
             val btn = Button(this).apply {
-                text = if (key in listOf("0", "1", "2", "3", "4", "5", "6", "7", "8", "9")) {
-                    fmt(key)
-                } else key
-                textSize = 15f
-                setTextColor(
-                    when (key) {
-                        "=" -> Color.parseColor("#0B0C0E")
-                        "AC" -> Color.parseColor("#F87171")
-                        "+/-", "%", "÷", "×", "−", "+" -> Color.parseColor("#93C5FD")
-                        else -> Color.WHITE
-                    }
-                )
-                setBackgroundColor(
-                    when (key) {
-                        "=" -> Color.parseColor("#8AB4F8")
-                        "AC", "⌫", "+/-", "%", "÷", "×", "−", "+" -> Color.parseColor("#1F242D")
-                        else -> Color.parseColor("#262B35")
-                    }
-                )
-                val lp = GridLayout.LayoutParams().apply {
-                    width = 132
-                    height = 108
-                    setMargins(6, 6, 6, 6)
-                }
-                layoutParams = lp
                 setOnClickListener {
                     when (key) {
                         "AC" -> expression = ""
                         "⌫" -> if (expression.isNotEmpty()) expression = expression.dropLast(1)
+                        "00" -> expression += "00"
                         "+/-" -> expression = CalcEngine.toggleSign(expression)
                         "=" -> {
                             val res = CalcEngine.evaluateLive(expression)
@@ -184,13 +260,33 @@ class FloatingCalcService : Service() {
                     refreshDisplay()
                 }
             }
+            buttons.add(key to btn)
             grid.addView(btn)
         }
 
+        val footer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            setPadding(4, 8, 2, 0)
+        }
+
+        val resizeHandle = TextView(this).apply {
+            text = "⤢ রিসাইজ"
+            setTextColor(Color.parseColor("#C4B5FD"))
+            textSize = 12f
+            this.typeface = typeface
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#242066"))
+                cornerRadius = 18f
+            }
+            setPadding(16, 8, 16, 8)
+        }
+        footer.addView(resizeHandle)
+
         root.addView(header)
-        root.addView(exprTv)
-        root.addView(liveTv)
+        root.addView(displayBox)
         root.addView(grid)
+        root.addView(footer)
 
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
@@ -207,8 +303,8 @@ class FloatingCalcService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = 80
-            y = 220
+            x = 60
+            y = 180
         }
 
         var initialX = 0
@@ -226,8 +322,8 @@ class FloatingCalcService : Service() {
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    params.x = initialX + (event.rawX - initialTouchX).toInt()
-                    params.y = initialY + (event.rawY - initialTouchY).toInt()
+                    params.x = (initialX + (event.rawX - initialTouchX).toInt()).coerceAtLeast(0)
+                    params.y = (initialY + (event.rawY - initialTouchY).toInt()).coerceAtLeast(0)
                     windowManager.updateViewLayout(root, params)
                     true
                 }
@@ -235,8 +331,39 @@ class FloatingCalcService : Service() {
             }
         }
 
+        var resizeStartX = 0f
+        var resizeStartScale = 1.0f
+
+        resizeHandle.setOnTouchListener { _, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    resizeStartX = event.rawX
+                    resizeStartScale = scaleFactor
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val delta = (event.rawX - resizeStartX) / 220f
+                    scaleFactor = (resizeStartScale + delta).coerceIn(0.68f, 1.55f)
+                    applyKeyStyles()
+                    windowManager.updateViewLayout(root, params)
+                    true
+                }
+                else -> false
+            }
+        }
+
+        langBtn.setOnClickListener {
+            isBangla = !isBangla
+            historyStore.setBangla(isBangla)
+            typeface = loadAppTypeface(isBangla)
+            langBtn.text = if (isBangla) "বাং/EN" else "EN/বাং"
+            applyKeyStyles()
+            refreshDisplay()
+        }
+
         floatingView = root
         windowManager.addView(root, params)
+        applyKeyStyles()
         refreshDisplay()
     }
 

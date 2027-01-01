@@ -68,9 +68,12 @@ class FloatingCalcService : Service() {
     }
 
     private fun showFloatingCalculator() {
+        val isBangla = historyStore.isBangla()
+        fun fmt(s: String) = if (isBangla) CalcEngine.toBanglaDigits(s) else CalcEngine.toEnglishDigits(s)
+
         val cardBg = GradientDrawable().apply {
-            setColor(Color.parseColor("#181A20"))
-            cornerRadius = 36f
+            setColor(Color.parseColor("#14171D"))
+            cornerRadius = 40f
         }
 
         val root = LinearLayout(this).apply {
@@ -93,7 +96,7 @@ class FloatingCalcService : Service() {
 
         val closeBtn = TextView(this).apply {
             text = "✕"
-            setTextColor(Color.parseColor("#FF6B6B"))
+            setTextColor(Color.parseColor("#F87171"))
             textSize = 16f
             setPadding(16, 4, 8, 4)
             setOnClickListener { stopSelf() }
@@ -103,26 +106,26 @@ class FloatingCalcService : Service() {
         header.addView(closeBtn)
 
         val exprTv = TextView(this).apply {
-            text = "০"
-            setTextColor(Color.parseColor("#E6EAF2"))
-            textSize = 20f
+            text = fmt("0")
+            setTextColor(Color.WHITE)
+            textSize = 22f
             gravity = Gravity.END
             setPadding(8, 12, 8, 4)
         }
 
         val liveTv = TextView(this).apply {
-            text = "= ০"
-            setTextColor(Color.parseColor("#7DD3FC"))
-            textSize = 14f
+            text = ""
+            setTextColor(Color.parseColor("#93C5FD"))
+            textSize = 15f
             gravity = Gravity.END
             setPadding(8, 0, 8, 12)
         }
 
         fun refreshDisplay() {
             val shown = if (expression.isEmpty()) "0" else expression
-            exprTv.text = CalcEngine.toBanglaDigits(shown)
+            exprTv.text = fmt(shown)
             val live = CalcEngine.evaluateLive(expression)
-            liveTv.text = if (live != null) "= ${CalcEngine.toBanglaDigits(live)}" else ""
+            liveTv.text = if (live != null) "= ${fmt(live)}" else ""
         }
 
         val grid = GridLayout(this).apply {
@@ -130,26 +133,32 @@ class FloatingCalcService : Service() {
         }
 
         val keys = listOf(
-            "C", "⌫", "÷", "×",
-            "7", "8", "9", "−",
-            "4", "5", "6", "+",
-            "1", "2", "3", "=",
-            "0", ".", "(", ")"
+            "AC", "⌫", "+/-", "÷",
+            "7", "8", "9", "×",
+            "4", "5", "6", "−",
+            "1", "2", "3", "+",
+            "%", "0", ".", "="
         )
 
         keys.forEach { key ->
             val btn = Button(this).apply {
-                text = if (key in listOf("0","1","2","3","4","5","6","7","8","9")) {
-                    CalcEngine.toBanglaDigits(key)
+                text = if (key in listOf("0", "1", "2", "3", "4", "5", "6", "7", "8", "9")) {
+                    fmt(key)
                 } else key
                 textSize = 15f
-                setTextColor(Color.WHITE)
+                setTextColor(
+                    when (key) {
+                        "=" -> Color.parseColor("#0B0C0E")
+                        "AC" -> Color.parseColor("#F87171")
+                        "+/-", "%", "÷", "×", "−", "+" -> Color.parseColor("#93C5FD")
+                        else -> Color.WHITE
+                    }
+                )
                 setBackgroundColor(
                     when (key) {
-                        "C", "⌫" -> Color.parseColor("#B91C1C")
-                        "=" -> Color.parseColor("#16A34A")
-                        "+", "−", "×", "÷" -> Color.parseColor("#D97706")
-                        else -> Color.parseColor("#2B2F3A")
+                        "=" -> Color.parseColor("#8AB4F8")
+                        "AC", "⌫", "+/-", "%", "÷", "×", "−", "+" -> Color.parseColor("#1F242D")
+                        else -> Color.parseColor("#262B35")
                     }
                 )
                 val lp = GridLayout.LayoutParams().apply {
@@ -160,8 +169,9 @@ class FloatingCalcService : Service() {
                 layoutParams = lp
                 setOnClickListener {
                     when (key) {
-                        "C" -> expression = ""
+                        "AC" -> expression = ""
                         "⌫" -> if (expression.isNotEmpty()) expression = expression.dropLast(1)
+                        "+/-" -> expression = CalcEngine.toggleSign(expression)
                         "=" -> {
                             val res = CalcEngine.evaluateLive(expression)
                             if (res != null) {

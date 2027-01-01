@@ -14,6 +14,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,8 +25,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -43,8 +46,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -55,10 +60,13 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -78,6 +86,23 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private fun insertAtCursor(current: String, cursor: Int, text: String): Pair<String, Int> {
+    val safeCursor = cursor.coerceIn(0, current.length)
+    val updated = current.substring(0, safeCursor) + text + current.substring(safeCursor)
+    return updated to (safeCursor + text.length)
+}
+
+private fun backspaceAtCursor(current: String, cursor: Int): Pair<String, Int> {
+    if (current.isEmpty()) return "" to 0
+    val safeCursor = cursor.coerceIn(0, current.length)
+    return if (safeCursor == 0) {
+        current to 0
+    } else {
+        val updated = current.substring(0, safeCursor - 1) + current.substring(safeCursor)
+        updated to (safeCursor - 1)
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ClcBdScreen(historyStore: HistoryStore) {
@@ -87,9 +112,16 @@ fun ClcBdScreen(historyStore: HistoryStore) {
     var showHistory by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
     var expression by remember { mutableStateOf("") }
+    var cursorIndex by remember { mutableIntStateOf(0) }
     var history by remember { mutableStateOf(historyStore.getAll()) }
     var bgUri by remember { mutableStateOf(historyStore.getBgPhotoUri()) }
     var bgDim by remember { mutableFloatStateOf(historyStore.getBgDim()) }
+
+    val displayScrollState = rememberScrollState()
+
+    LaunchedEffect(expression, cursorIndex) {
+        displayScrollState.animateScrollTo(displayScrollState.maxValue)
+    }
 
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -148,6 +180,10 @@ fun ClcBdScreen(historyStore: HistoryStore) {
         if (isBangla) CalcEngine.toBanglaDigits(text) else CalcEngine.toEnglishDigits(text)
 
     val liveResult = CalcEngine.evaluateLive(expression)
+    val termCount = remember(expression) {
+        if (expression.isBlank()) 0
+        else expression.split('+', '−', '-', '×', '*', '÷', '/').count { it.isNotBlank() }
+    }
 
     Box(modifier = Modifier.fillMaxSize()) {
         if (bgBitmap != null) {
@@ -239,6 +275,7 @@ fun ClcBdScreen(historyStore: HistoryStore) {
                                     .background(Color(0xFF1A1D24).copy(alpha = 0.85f), RoundedCornerShape(18.dp))
                                     .clickable {
                                         expression = item.result
+                                        cursorIndex = expression.length
                                         showHistory = false
                                     }
                                     .padding(14.dp)
@@ -261,6 +298,7 @@ fun ClcBdScreen(historyStore: HistoryStore) {
                     }
                 }
             } else {
+                // Editable & Scrollable Display Area (no maxLines truncation)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -269,24 +307,78 @@ fun ClcBdScreen(historyStore: HistoryStore) {
                     verticalArrangement = Arrangement.Bottom,
                     horizontalAlignment = Alignment.End
                 ) {
-                    Text(
-                        text = if (expression.isEmpty()) fmt("0") else fmt(expression),
-                        color = Color.White,
-                        fontFamily = activeFont,
-                        fontSize = 48.sp,
-                        lineHeight = 56.sp,
-                        fontWeight = FontWeight.Medium,
-                        textAlign = TextAlign.End,
-                        maxLines = 2
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = if (liveResult != null) fmt(liveResult) else "",
-                        color = Color(0xFF9CA3AF),
-                        fontFamily = activeFont,
-                        fontSize = 28.sp,
-                        textAlign = TextAlign.End
-                    )
+                    val safeCursor = cursorIndex.coerceIn(0, expression.length)
+                    val displayFontSize = when {
+                        expression.length > 28 -> 28.sp
+                        expression.length > 16 -> 36.sp
+                        else -> 48.sp
+                    }
+
+                    val annotatedExpr = buildAnnotatedString {
+                        if (expression.isEmpty()) {
+                            append(fmt("0"))
+                        } else {
+                            val before = fmt(expression.substring(0, safeCursor))
+                            val after = fmt(expression.substring(safeCursor))
+                            append(before)
+                            withStyle(SpanStyle(color = Color(0xFF8AB4F8), fontWeight = FontWeight.Bold)) {
+                                append("|")
+                            }
+                            append(after)
+                        }
+                    }
+
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(displayScrollState)
+                            .clickable {
+                                // Cycle cursor backwards step-by-step on tap for easy mid-expression editing
+                                cursorIndex = if (expression.isEmpty()) {
+                                    0
+                                } else if (cursorIndex <= 0) {
+                                    expression.length
+                                } else {
+                                    cursorIndex - 1
+                                }
+                            },
+                        contentAlignment = Alignment.CenterEnd
+                    ) {
+                        Text(
+                            text = annotatedExpr,
+                            color = Color.White,
+                            fontFamily = activeFont,
+                            fontSize = displayFontSize,
+                            lineHeight = (displayFontSize.value * 1.18f).sp,
+                            fontWeight = FontWeight.Medium,
+                            textAlign = TextAlign.End,
+                            softWrap = false
+                        )
+                    }
+
+                    Spacer(modifier = Modifier.height(6.dp))
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (termCount > 0) {
+                                if (isBangla) "সংখ্যা: ${fmt(termCount.toString())}টি" else "Terms: $termCount"
+                            } else "",
+                            color = Color(0xFF6B7280),
+                            fontFamily = activeFont,
+                            fontSize = 13.sp
+                        )
+                        Text(
+                            text = if (liveResult != null) fmt(liveResult) else "",
+                            color = Color(0xFF9CA3AF),
+                            fontFamily = activeFont,
+                            fontSize = 28.sp,
+                            textAlign = TextAlign.End
+                        )
+                    }
                 }
 
                 Row(
@@ -366,6 +458,24 @@ fun ClcBdScreen(historyStore: HistoryStore) {
                                 )
                             }
                         }
+
+                        // Quick cursor-end reset chip when editing mid-expression
+                        if (cursorIndex < expression.length && expression.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .background(Color(0xFF1E3A5F).copy(alpha = 0.85f), RoundedCornerShape(999.dp))
+                                    .clickable { cursorIndex = expression.length }
+                                    .padding(horizontal = 10.dp, vertical = 7.dp)
+                            ) {
+                                Text(
+                                    text = if (isBangla) "শেষে যান" else "End",
+                                    color = Color(0xFF93C5FD),
+                                    fontFamily = activeFont,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
                     }
 
                     Box(
@@ -430,18 +540,34 @@ fun ClcBdScreen(historyStore: HistoryStore) {
                                 Button(
                                     onClick = {
                                         when (key) {
-                                            "AC" -> expression = ""
-                                            "⌫" -> if (expression.isNotEmpty()) expression = expression.dropLast(1)
-                                            "+/-" -> expression = CalcEngine.toggleSign(expression)
+                                            "AC" -> {
+                                                expression = ""
+                                                cursorIndex = 0
+                                            }
+                                            "⌫" -> {
+                                                val (nextExpr, nextCursor) = backspaceAtCursor(expression, cursorIndex)
+                                                expression = nextExpr
+                                                cursorIndex = nextCursor
+                                            }
+                                            "+/-" -> {
+                                                val toggled = CalcEngine.toggleSign(expression)
+                                                expression = toggled
+                                                cursorIndex = toggled.length
+                                            }
                                             "=" -> {
                                                 val res = CalcEngine.evaluateLive(expression)
                                                 if (res != null) {
                                                     historyStore.add(expression, res)
                                                     history = historyStore.getAll()
                                                     expression = res
+                                                    cursorIndex = res.length
                                                 }
                                             }
-                                            else -> expression += key
+                                            else -> {
+                                                val (nextExpr, nextCursor) = insertAtCursor(expression, cursorIndex, key)
+                                                expression = nextExpr
+                                                cursorIndex = nextCursor
+                                            }
                                         }
                                     },
                                     modifier = Modifier

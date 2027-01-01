@@ -109,45 +109,6 @@ object CalcEngine {
             while (pos < n && expr[pos].isWhitespace()) pos++
         }
 
-        fun parseExpr(): Double? {
-            var left = parseTerm() ?: return null
-            while (true) {
-                skipWs()
-                if (pos >= n) break
-                val op = expr[pos]
-                if (op == '+' || op == '-') {
-                    pos++
-                    val right = parseTerm() ?: return null
-                    left = if (op == '+') left + right else left - right
-                } else {
-                    break
-                }
-            }
-            return left
-        }
-
-        fun parseTerm(): Double? {
-            var left = parseFactor() ?: return null
-            while (true) {
-                skipWs()
-                if (pos >= n) break
-                val op = expr[pos]
-                if (op == '*' || op == '/') {
-                    pos++
-                    val right = parseFactor() ?: return null
-                    if (op == '/') {
-                        if (right == 0.0) return null
-                        left /= right
-                    } else {
-                        left *= right
-                    }
-                } else {
-                    break
-                }
-            }
-            return left
-        }
-
         fun parseFactor(): Double? {
             skipWs()
             if (pos >= n) return null
@@ -171,6 +132,45 @@ object CalcEngine {
             while (pos < n && (expr[pos].isDigit() || expr[pos] == '.')) pos++
             if (start == pos) return null
             return expr.substring(start, pos).toDoubleOrNull()
+        }
+
+        fun parseTerm(): Double? {
+            var left: Double = parseFactor() ?: return null
+            while (true) {
+                skipWs()
+                if (pos >= n) break
+                val op = expr[pos]
+                if (op == '*' || op == '/') {
+                    pos++
+                    val right: Double = parseFactor() ?: return null
+                    if (op == '/') {
+                        if (right == 0.0) return null
+                        left /= right
+                    } else {
+                        left *= right
+                    }
+                } else {
+                    break
+                }
+            }
+            return left
+        }
+
+        fun parseExpr(): Double? {
+            var left: Double = parseTerm() ?: return null
+            while (true) {
+                skipWs()
+                if (pos >= n) break
+                val op = expr[pos]
+                if (op == '+' || op == '-') {
+                    pos++
+                    val right: Double = parseTerm() ?: return null
+                    left = if (op == '+') left + right else left - right
+                } else {
+                    break
+                }
+            }
+            return left
         }
 
         val result = parseExpr() ?: return null

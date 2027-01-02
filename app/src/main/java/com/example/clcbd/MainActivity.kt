@@ -3,6 +3,7 @@ package com.example.clcbd
 import android.content.Intent
 import android.graphics.ImageDecoder
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -12,8 +13,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -29,8 +30,10 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.OpenInFull
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Button
@@ -47,7 +50,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -55,16 +57,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
@@ -84,20 +87,29 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private fun insertAtCursor(current: String, cursor: Int, text: String): Pair<String, Int> {
-    val safeCursor = cursor.coerceIn(0, current.length)
-    val updated = current.substring(0, safeCursor) + text + current.substring(safeCursor)
-    return updated to (safeCursor + text.length)
+private fun insertAtSelection(field: TextFieldValue, text: String): TextFieldValue {
+    val raw = field.text
+    val start = field.selection.min.coerceIn(0, raw.length)
+    val end = field.selection.max.coerceIn(0, raw.length)
+    val nextText = raw.substring(0, start) + text + raw.substring(end)
+    val nextCursor = start + text.length
+    return TextFieldValue(text = nextText, selection = TextRange(nextCursor))
 }
 
-private fun backspaceAtCursor(current: String, cursor: Int): Pair<String, Int> {
-    if (current.isEmpty()) return "" to 0
-    val safeCursor = cursor.coerceIn(0, current.length)
-    return if (safeCursor == 0) {
-        current to 0
+private fun backspaceAtSelection(field: TextFieldValue): TextFieldValue {
+    val raw = field.text
+    if (raw.isEmpty()) return TextFieldValue("", TextRange(0))
+    val start = field.selection.min.coerceIn(0, raw.length)
+    val end = field.selection.max.coerceIn(0, raw.length)
+
+    return if (start != end) {
+        val nextText = raw.substring(0, start) + raw.substring(end)
+        TextFieldValue(text = nextText, selection = TextRange(start))
+    } else if (start > 0) {
+        val nextText = raw.substring(0, start - 1) + raw.substring(start)
+        TextFieldValue(text = nextText, selection = TextRange(start - 1))
     } else {
-        val updated = current.substring(0, safeCursor - 1) + current.substring(safeCursor)
-        updated to (safeCursor - 1)
+        field
     }
 }
 
@@ -109,17 +121,12 @@ fun ClcBdScreen(historyStore: HistoryStore) {
     var isBangla by remember { mutableStateOf(historyStore.isBangla()) }
     var showHistory by remember { mutableStateOf(false) }
     var showSettings by remember { mutableStateOf(false) }
-    var expression by remember { mutableStateOf("") }
-    var cursorIndex by remember { mutableIntStateOf(0) }
+    var fieldValue by remember { mutableStateOf(TextFieldValue("", TextRange(0))) }
     var history by remember { mutableStateOf(historyStore.getAll()) }
     var bgUri by remember { mutableStateOf(historyStore.getBgPhotoUri()) }
     var bgDim by remember { mutableFloatStateOf(historyStore.getBgDim()) }
 
     val displayScrollState = rememberScrollState()
-
-    LaunchedEffect(expression, cursorIndex) {
-        displayScrollState.animateScrollTo(displayScrollState.maxValue)
-    }
 
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -154,7 +161,7 @@ fun ClcBdScreen(historyStore: HistoryStore) {
         val foundId = candidates.firstNotNullOfOrNull { name ->
             context.resources.getIdentifier(name, "font", context.packageName).takeIf { it != 0 }
         } ?: 0
-        if (foundId != 0) FontFamily(Font(foundId, FontWeight.SemiBold)) else FontFamily.SansSerif
+        if (foundId != 0) FontFamily(Font(foundId, FontWeight.Bold)) else FontFamily.SansSerif
     }
 
     val englishFont = remember {
@@ -162,7 +169,7 @@ fun ClcBdScreen(historyStore: HistoryStore) {
         val foundId = candidates.firstNotNullOfOrNull { name ->
             context.resources.getIdentifier(name, "font", context.packageName).takeIf { it != 0 }
         } ?: 0
-        if (foundId != 0) FontFamily(Font(foundId, FontWeight.SemiBold)) else FontFamily.SansSerif
+        if (foundId != 0) FontFamily(Font(foundId, FontWeight.Bold)) else FontFamily.SansSerif
     }
 
     val activeFont = if (isBangla) tiroBanglaFont else englishFont
@@ -170,10 +177,15 @@ fun ClcBdScreen(historyStore: HistoryStore) {
     fun fmt(text: String): String =
         if (isBangla) CalcEngine.toBanglaDigits(text) else CalcEngine.toEnglishDigits(text)
 
+    val expression = fieldValue.text
     val liveResult = CalcEngine.evaluateLive(expression)
     val termCount = remember(expression) {
         if (expression.isBlank()) 0
         else expression.split('+', '−', '-', '×', '*', '÷', '/').count { it.isNotBlank() }
+    }
+
+    LaunchedEffect(expression.length) {
+        displayScrollState.animateScrollTo(displayScrollState.maxValue)
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -206,7 +218,7 @@ fun ClcBdScreen(historyStore: HistoryStore) {
                     text = "CLC_BD",
                     color = Color.White,
                     fontFamily = activeFont,
-                    fontSize = 18.sp,
+                    fontSize = 19.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(start = 6.dp)
                 )
@@ -215,7 +227,7 @@ fun ClcBdScreen(historyStore: HistoryStore) {
                         imageVector = Icons.Rounded.Settings,
                         contentDescription = "Settings",
                         tint = Color(0xFFE5E7EB),
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(25.dp)
                     )
                 }
             }
@@ -273,8 +285,7 @@ fun ClcBdScreen(historyStore: HistoryStore) {
                                     .fillMaxWidth()
                                     .background(Color(0xFF231D59).copy(alpha = 0.9f), RoundedCornerShape(16.dp))
                                     .clickable {
-                                        expression = item.result
-                                        cursorIndex = expression.length
+                                        fieldValue = TextFieldValue(item.result, TextRange(item.result.length))
                                         showHistory = false
                                     }
                                     .padding(12.dp)
@@ -283,13 +294,14 @@ fun ClcBdScreen(historyStore: HistoryStore) {
                                     text = fmt(item.expression),
                                     color = Color(0xFFE0E7FF),
                                     fontFamily = activeFont,
-                                    fontSize = 15.sp
+                                    fontSize = 18.sp,
+                                    fontWeight = FontWeight.Bold
                                 )
                                 Text(
                                     text = "= ${fmt(item.result)}",
                                     color = Color(0xFFC4B5FD),
                                     fontFamily = activeFont,
-                                    fontSize = 20.sp,
+                                    fontSize = 24.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -297,68 +309,74 @@ fun ClcBdScreen(historyStore: HistoryStore) {
                     }
                 }
             } else {
+                val displayFontSize = when {
+                    expression.length > 44 -> 28.sp
+                    expression.length > 26 -> 36.sp
+                    else -> 46.sp
+                }
+
+                val formattedField = TextFieldValue(
+                    text = if (expression.isEmpty()) "" else fmt(expression),
+                    selection = TextRange(
+                        fieldValue.selection.min.coerceIn(0, expression.length),
+                        fieldValue.selection.max.coerceIn(0, expression.length)
+                    )
+                )
+
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .padding(horizontal = 4.dp),
-                    verticalArrangement = Arrangement.Bottom,
-                    horizontalAlignment = Alignment.End
+                        .background(Color(0xFF12122B).copy(alpha = 0.94f), RoundedCornerShape(22.dp))
+                        .border(BorderStroke(1.5.dp, Color(0xFF5C52B8)), RoundedCornerShape(22.dp))
+                        .padding(horizontal = 14.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.SpaceBetween
                 ) {
-                    val safeCursor = cursorIndex.coerceIn(0, expression.length)
-                    val displayFontSize = when {
-                        expression.length > 28 -> 30.sp
-                        expression.length > 16 -> 38.sp
-                        else -> 50.sp
-                    }
-
-                    val annotatedExpr = buildAnnotatedString {
-                        if (expression.isEmpty()) {
-                            append(fmt("0"))
-                        } else {
-                            append(fmt(expression.substring(0, safeCursor)))
-                            withStyle(SpanStyle(color = Color(0xFFC4B5FD), fontWeight = FontWeight.Bold)) {
-                                append("|")
-                            }
-                            append(fmt(expression.substring(safeCursor)))
-                        }
-                    }
-
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(Color(0xFF12122B).copy(alpha = 0.92f), RoundedCornerShape(22.dp))
-                            .horizontalScroll(displayScrollState)
-                            .clickable {
-                                cursorIndex = if (expression.isEmpty()) {
-                                    0
-                                } else if (cursorIndex <= 0) {
-                                    expression.length
-                                } else {
-                                    cursorIndex - 1
-                                }
-                            }
-                            .padding(horizontal = 16.dp, vertical = 18.dp),
-                        contentAlignment = Alignment.CenterEnd
+                            .weight(1f)
+                            .verticalScroll(displayScrollState),
+                        contentAlignment = Alignment.TopEnd
                     ) {
-                        Text(
-                            text = annotatedExpr,
-                            color = Color.White,
-                            fontFamily = activeFont,
-                            fontSize = displayFontSize,
-                            lineHeight = (displayFontSize.value * 1.18f).sp,
-                            fontWeight = FontWeight.Medium,
-                            textAlign = TextAlign.End,
-                            softWrap = false
+                        if (expression.isEmpty()) {
+                            Text(
+                                text = fmt("0"),
+                                color = Color.White,
+                                fontFamily = activeFont,
+                                fontSize = 54.sp,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.End,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+
+                        BasicTextField(
+                            value = formattedField,
+                            onValueChange = { updated ->
+                                val normalizedText = CalcEngine.toEnglishDigits(updated.text)
+                                fieldValue = TextFieldValue(
+                                    text = normalizedText,
+                                    selection = updated.selection
+                                )
+                            },
+                            textStyle = TextStyle(
+                                color = Color.White,
+                                fontFamily = activeFont,
+                                fontSize = displayFontSize,
+                                lineHeight = (displayFontSize.value * 1.25f).sp,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.End
+                            ),
+                            cursorBrush = SolidColor(Color(0xFFC4B5FD)),
+                            modifier = Modifier.fillMaxWidth()
                         )
                     }
-
-                    Spacer(modifier = Modifier.height(6.dp))
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.Bottom
                     ) {
                         Text(
                             text = if (termCount > 0) {
@@ -366,13 +384,15 @@ fun ClcBdScreen(historyStore: HistoryStore) {
                             } else "",
                             color = Color(0xFFA5B4FC),
                             fontFamily = activeFont,
-                            fontSize = 12.sp
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold
                         )
                         Text(
                             text = if (liveResult != null) "= ${fmt(liveResult)}" else "",
                             color = Color(0xFFE0E7FF),
                             fontFamily = activeFont,
-                            fontSize = 24.sp,
+                            fontSize = 34.sp,
+                            fontWeight = FontWeight.Bold,
                             textAlign = TextAlign.End
                         )
                     }
@@ -409,7 +429,8 @@ fun ClcBdScreen(historyStore: HistoryStore) {
                                     text = if (isBangla) "হিস্ট্রি" else "History",
                                     color = Color.White,
                                     fontFamily = activeFont,
-                                    fontSize = 12.sp
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
                                 )
                             }
                         }
@@ -426,7 +447,11 @@ fun ClcBdScreen(historyStore: HistoryStore) {
                                         context.startActivity(intent)
                                     } else {
                                         val svcIntent = Intent(context, FloatingCalcService::class.java)
-                                        context.startForegroundService(svcIntent)
+                                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                                            context.startForegroundService(svcIntent)
+                                        } else {
+                                            context.startService(svcIntent)
+                                        }
                                     }
                                 }
                                 .padding(horizontal = 12.dp, vertical = 6.dp)
@@ -436,7 +461,7 @@ fun ClcBdScreen(historyStore: HistoryStore) {
                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Close,
+                                    imageVector = Icons.Rounded.OpenInFull,
                                     contentDescription = null,
                                     tint = Color.White,
                                     modifier = Modifier.size(13.dp)
@@ -445,23 +470,8 @@ fun ClcBdScreen(historyStore: HistoryStore) {
                                     text = if (isBangla) "মিনি" else "Mini",
                                     color = Color.White,
                                     fontFamily = activeFont,
-                                    fontSize = 12.sp
-                                )
-                            }
-                        }
-
-                        if (cursorIndex < expression.length && expression.isNotEmpty()) {
-                            Box(
-                                modifier = Modifier
-                                    .background(Color(0xFF5B21B6), RoundedCornerShape(999.dp))
-                                    .clickable { cursorIndex = expression.length }
-                                    .padding(horizontal = 10.dp, vertical = 6.dp)
-                            ) {
-                                Text(
-                                    text = if (isBangla) "শেষে যান" else "End",
-                                    color = Color.White,
-                                    fontFamily = activeFont,
-                                    fontSize = 12.sp
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold
                                 )
                             }
                         }
@@ -480,7 +490,7 @@ fun ClcBdScreen(historyStore: HistoryStore) {
                             text = if (isBangla) "বাং/EN" else "EN/বাং",
                             color = Color.White,
                             fontFamily = activeFont,
-                            fontSize = 12.sp,
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -507,6 +517,7 @@ fun ClcBdScreen(historyStore: HistoryStore) {
                                 val isEquals = key == "="
                                 val isAc = key == "AC"
                                 val isOp = key in listOf("⌫", "%", "÷", "×", "−", "+")
+                                val isDigitKey = key in listOf("00", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9")
                                 val containerColor = when {
                                     isEquals -> Color(0xFF7B2EFF)
                                     isAc -> Color(0xFF7A1616)
@@ -517,34 +528,18 @@ fun ClcBdScreen(historyStore: HistoryStore) {
                                 Button(
                                     onClick = {
                                         when (key) {
-                                            "AC" -> {
-                                                expression = ""
-                                                cursorIndex = 0
-                                            }
-                                            "⌫" -> {
-                                                val (nextExpr, nextCursor) = backspaceAtCursor(expression, cursorIndex)
-                                                expression = nextExpr
-                                                cursorIndex = nextCursor
-                                            }
-                                            "00" -> {
-                                                val (nextExpr, nextCursor) = insertAtCursor(expression, cursorIndex, "00")
-                                                expression = nextExpr
-                                                cursorIndex = nextCursor
-                                            }
+                                            "AC" -> fieldValue = TextFieldValue("", TextRange(0))
+                                            "⌫" -> fieldValue = backspaceAtSelection(fieldValue)
+                                            "00" -> fieldValue = insertAtSelection(fieldValue, "00")
                                             "=" -> {
                                                 val res = CalcEngine.evaluateLive(expression)
                                                 if (res != null) {
                                                     historyStore.add(expression, res)
                                                     history = historyStore.getAll()
-                                                    expression = res
-                                                    cursorIndex = res.length
+                                                    fieldValue = TextFieldValue(res, TextRange(res.length))
                                                 }
                                             }
-                                            else -> {
-                                                val (nextExpr, nextCursor) = insertAtCursor(expression, cursorIndex, key)
-                                                expression = nextExpr
-                                                cursorIndex = nextCursor
-                                            }
+                                            else -> fieldValue = insertAtSelection(fieldValue, key)
                                         }
                                     },
                                     modifier = Modifier
@@ -555,15 +550,18 @@ fun ClcBdScreen(historyStore: HistoryStore) {
                                     contentPadding = PaddingValues(0.dp),
                                     colors = ButtonDefaults.buttonColors(containerColor = containerColor)
                                 ) {
-                                    val label = if (key in listOf("00", "0", "1", "2", "3", "4", "5", "6", "7", "8", "9")) {
-                                        fmt(key)
-                                    } else key
+                                    val label = if (isDigitKey) fmt(key) else key
                                     Text(
                                         text = label,
                                         color = Color.White,
                                         fontFamily = activeFont,
-                                        fontSize = if (isEquals || isOp || isAc) 22.sp else 26.sp,
-                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = when {
+                                            isDigitKey -> 34.sp
+                                            key == "." -> 36.sp
+                                            key in listOf("+", "−", "×", "÷", "%", "=") -> 32.sp
+                                            else -> 26.sp
+                                        },
+                                        fontWeight = FontWeight.Bold,
                                         maxLines = 1
                                     )
                                 }

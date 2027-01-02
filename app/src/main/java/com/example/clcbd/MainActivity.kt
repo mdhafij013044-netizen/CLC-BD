@@ -33,7 +33,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.OpenInFull
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Button
@@ -169,7 +169,7 @@ fun ClcBdScreen(historyStore: HistoryStore) {
         val foundId = candidates.firstNotNullOfOrNull { name ->
             context.resources.getIdentifier(name, "font", context.packageName).takeIf { it != 0 }
         } ?: 0
-        if (foundId != 0) FontFamily(Font(foundId, FontWeight.Bold)) else FontFamily.SansSerif
+        if (foundId != 0) FontFamily(Font(foundId, FontWeight.SemiBold)) else FontFamily.SansSerif
     }
 
     val activeFont = if (isBangla) tiroBanglaFont else englishFont
@@ -461,10 +461,10 @@ fun ClcBdScreen(historyStore: HistoryStore) {
                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.OpenInFull,
+                                    imageVector = Icons.Rounded.Add,
                                     contentDescription = null,
                                     tint = Color.White,
-                                    modifier = Modifier.size(13.dp)
+                                    modifier = Modifier.size(14.dp)
                                 )
                                 Text(
                                     text = if (isBangla) "মিনি" else "Mini",
